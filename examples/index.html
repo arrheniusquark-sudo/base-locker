@@ -1,52 +1,53 @@
 <!DOCTYPE html>
-  <html lang="en">
-  <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>BaseLocker — Beta / Unaudited</title>
-  <style>
-  body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 44rem; padding: 0 1rem; line-height: 1.5; }
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BaseLocker — Beta / Unaudited</title>
+<style>
+body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 44rem; padding: 0 1rem; line-height: 1.5; }
 .warn { border: 1px solid #b45309; background: #fffbeb; padding: 1rem; border-radius: 0.5rem; }
 code { word-break: break-all; }
 button { padding: 0.6rem 1rem; font-size: 1rem; cursor: pointer; }
 </style>
-  </head>
-  <body>
-  <h1>BaseLocker</h1>
-  <p class="warn"><strong>Beta / Unaudited.</strong> Use at your own risk, with small amounts first. This page is for the Base Sepolia testnet only.</p>
-  <h2>Deployment</h2>
-  <ul>
-  <li>Network: Base Sepolia (chain ID 84532)</li>
-  <li>Contract: <code>0x9113d8f886B3Ef9292171bF17070244E4c5D909d</code></li>
-  <li>Fee: 5 USDC per lock (5_000_000 in USDC base units)</li>
-<li>Fee recipient: Krono wallet <code>0xC52A58dd1b94c5d66347ab57760B493bE8598310</code></li>
+</head>
+<body>
+<h1>BaseLocker</h1>
+<p class="warn"><strong>Beta / Unaudited.</strong> Use at your own risk, with small amounts first. This contract has not been audited.</p>
+<h2>Deployment</h2>
+<ul>
+<li>Network: Base Sepolia (chain ID 84532)</li>
+<li>Contract: <code>0x9113d8f886B3Ef9292171bF17070244E4c5D909d</code></li>
+<li>Fee: 5 USDC per lock (5_000_000 in USDC base units, 6 decimals)</li>
+<li>Fee recipient: <code>0xC52A58dd1b94c5d66347ab57760B493bE8598310</code></li>
 </ul>
 <h2>How to use</h2>
 <h3>Lock</h3>
 <ol>
 <li>Connect your wallet and switch to Base Sepolia (84532).</li>
-  <li>Approve the contract to spend at least the lock amount plus the 5 USDC fee.</li>
-<li>Call <code>lock(amount, duration)</code>, where amount is in USDC base units (6 decimals) and duration is in seconds.</li>
-  <li>Note the returned lock id and the unlock time; you will need the id later.</li>
-  </ol>
-  <h3>Withdraw</h3>
-  <p>After the unlock time, the lock owner calls <code>withdraw(id)</code>. Withdrawing earlier reverts with <code>TooEarly</code>, and only the owner can withdraw.</p>
-  <h3>Extend</h3>
-  <p>The lock owner can push the unlock time later with <code>extend(id, extraDuration)</code>, where extraDuration is in seconds. Extending a withdrawn lock reverts.</p>
-  <h2>Wallet</h2>
-  <button id="connect" type="button">Connect wallet / switch to Base Sepolia</button>
+<li>Approve the contract to spend 5 USDC for the fee: on the USDC token, call <code>approve(contract, 5000000)</code>.</li>
+<li>Separately approve the contract to spend the amount you want to lock: on the token you are locking, call <code>approve(contract, amount)</code>, where <code>amount</code> is in that token's base units.</li>
+<li>Call <code>lock(token, amount, unlockTime)</code>, where <code>token</code> is the ERC-20 token address to lock, <code>amount</code> is in that token's base units, and <code>unlockTime</code> is an absolute unix timestamp in the future. The 5 USDC fee is paid to the fee recipient above; the locked amount is held by the contract.</li>
+<li>Note the returned lock id and the unlock time; you will need the id later.</li>
+</ol>
+<h3>Withdraw</h3>
+<p>After the unlock time, the lock owner calls <code>withdraw(id)</code> to get the locked tokens back. Withdrawing earlier, by a non-owner, or twice reverts.</p>
+<h3>Extend</h3>
+<p>The lock owner can push the unlock time later with <code>extend(id, newTime)</code>, where <code>newTime</code> is an absolute unix timestamp later than the lock's current unlock time.</p>
+<h2>Wallet</h2>
+<button id="connect" type="button">Connect wallet / switch to Base Sepolia</button>
 <p id="status">Not connected.</p>
 <script>
 const statusEl = document.getElementById('status');
 document.getElementById('connect').addEventListener('click', async () => {
-if (!window.ethereum) { statusEl.textContent = 'No wallet found. Install a browser wallet first.'; return; }
-try {
-const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
-await window.ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x14a34' }] });
-statusEl.textContent = 'Connected: ' + accounts[0] + ' (Base Sepolia, 84532)';
-} catch (err) {
-statusEl.textContent = 'Connection failed: ' + (err.message || err);
-}
+  if (!window.ethereum) { statusEl.textContent = 'No wallet found. Install a browser wallet first.'; return; }
+  try {
+    const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+    await window.ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x14a34' }] });
+    statusEl.textContent = 'Connected: ' + accounts[0] + ' (Base Sepolia, 84532)';
+  } catch (err) {
+    statusEl.textContent = 'Connection failed: ' + (err.message || err);
+  }
 });
 </script>
 </body>
