@@ -1,83 +1,88 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.20;
+pragma solidity ^0.8.24;
 
 /// @title BaseLocker
-/// @notice Beta / unaudited. Time-locks an ERC-20 token for a flat 5 USDC fee.
-/// @dev The fee is charged in the same token as the locked amount, so the
-/// caller must approve at least `amount + FEE` before calling `lock`.
-
+/// @notice Beta / unaudited. Time-locks any ERC-20 token for a flat 5 USDC fee.
+/// @dev The caller must approve the locker for 5 USDC (the fee, paid to
+/// `feeRecipient`) and separately approve the locked `token` for `amount`
+/// before calling `lock`.
 interface IERC20 {
-function transfer(address to, uint256 amount) external returns (bool);
-function transferFrom(address from, address to, uint256 amount) external returns (bool);
-function balanceOf(address account) external view returns (uint256);
+    function transfer(address to, uint256 amount) external returns (bool);
+    function transferFrom(address from, address to, uint256 amount) external returns (bool);
 }
 
 contract BaseLocker {
-uint256 public constant FEE = 5_000_000; // 5 USDC (6 decimals)
-IERC20 public immutable token;
-address public immutable feeRecipient;
+    uint256 public constant FEE = 5_000_000; // 5 USDC (6 decimals)
 
-struct Lock {
-address owner;
-uint256 amount;
-uint256 unlockTime;
-bool withdrawn;
-}
+    IERC20 public immutable usdc;
+    address public immutable feeRecipient;
 
-Lock[] public locks;
+    struct Lock {
+        address owner;
+        address token;
+        uint256 amount;
+        uint256 unlockTime;
+        bool withdrawn;
+    }
 
-error BadInput();
-error TooEarly();
-error NotOwner();
-error Done();
-error TransferFailed();
+    Lock[] public locks;
 
-event Locked(uint256 indexed id, address indexed owner, uint256 amount, uint256 unlockTime);
-event Withdrawn(uint256 indexed id, address indexed owner, uint256 amount);
-event Extended(uint256 indexed id, uint256 unlockTime);
+    error BadInput();
+    error TooEarly();
+    error NotOwner();
+    error Done();
+    error TransferFailed();
 
-constructor (address _token, address _feeRecipient) {
- if (_token == address(0) || _feeRecipient == address(0)) revert BadInput();
-token = IERC20(_token);
-feeRecipient = _feeRecipient;
-}
+    event Locked(uint256 indexed id, address indexed owner, address indexed token, uint256 amount, uint256 unlockTime);
+    event Withdrawn(uint256 indexed id, address indexed owner, uint256 amount);
 
-function lockCount() external view returns (uint256) {
-return locks.length;
-}
+    /// @param _usdc Address of the USDC token used to pay the fee.
+    /// @param _fee Address that receives the 5 USDC fee.
+    constructor(address _usdc, address _fee) {
+        if (_usdc == address(0) || _fee == address(0)) revert BadInput();
+        usdc = IERC20(_usdc);
+        feeRecipient = _fee;
+    }
 
-function lock(uint256 amount, uint256 duration) external returns (uint256 id) {
-if (amount == 0 || duration == 0) revert BadInput();
-if (!token.transferFrom(msg.sender, feeRecipient, FEE)) revert TransferFailed();
-if (!token.transferFrom(msg.sender, address(this), amount)) revert TransferFailed();
-id = locks.length;
-uint256 unlockTime = block.timestamp + duration;
-locks.push(Lock(msg.sender, amount, unlockTime, false));
-emit Locked(id, msg.sender, amount, unlockTime);
-}
+    function lockCount() external view returns (uint256) {
+        return locks.length;
+    }
 
+    /// @notice Lock `amount` of `token` until `unlockTime` (unix timestamp),
+    /// paying the flat 5 USDC fee to `feeRecipient`.
+    /// @return id The id of the created lock.
+    function lock(address token, uint256 amount, uint256 unlockTime) external returns (uint256 id) {
+        if (token == address(0) || amount == 0 || unlockTime <= block.timestamp) revert BadInput();
+        if (!usdc.transferFrom(msg.sender, feeRecipient, FEE)) revert TransferFailed();
+        if (!IERC20(token).transferFrom(msg.sender, address(this), amount)) revert TransferFailed();
+        id = locks.length;
+        locks.push(Lock(msg.sender, token, amount, unlockTime, false));
+        emit Locked(id, msg.sender, token, amount, unlockTime);
+    }
 
-function withdraw(uint256 id) external {
-Lock storage entry = _get(id);
-if (msg.sender != entry.owner) revert NotOwner();
-if (entry.withdrawn) revert Done();
-if (block.timestamp < entry.unlockTime) revert TooEarly();
-entry.withdrawn = true;
-if (!token.transfer(entry.owner, entry.amount)) revert TransferFailed();
-emit Withdrawn(id, entry.owner, entry.amount);
-}
+    /// @notice Withdraw a matured lock back to its owner.
+    function withdraw(uint256 id) external {
+        Lock storage entry = _get(id);
+        if (msg.sender != entry.owner) revert NotOwner();
+        if (entry.withdrawn) revert Done();
+        if (block.timestamp < entry.unlockTime) revert TooEarly();
+        entry.withdrawn = true;
+        if (!IERC20(entry.token).transfer(entry.owner, entry.amount)) revert TransferFailed();
+        emit Withdrawn(id, entry.owner, entry.amount);
+    }
 
-function extend(uint256 id, uint256 extraDuration) external {
-if (extraDuration == 0) revert BadInput();
-Lock storage entry = _get(id);
-if (msg.sender != entry.owner) revert NotOwner();
-if (entry.withdrawn) revert Done();
-entry.unlockTime += extraDuration;
-emit Extended(id, entry.unlockTime);
-}
+    /// @notice Move a lock's unlock time to `newTime` (unix timestamp),
+    /// which must be later than the current unlock time.
+    function extend(uint256 id, uint256 newTime) external {
+        Lock storage entry = _get(id);
+        if (msg.sender != entry.owner) revert NotOwner();
+        if (entry.withdrawn) revert Done();
+        if (newTime <= entry.unlockTime) revert BadInput();
+        entry.unlockTime = newTime;
+    }
 
-function _get(uint256 id) internal view returns (Lock storage entry) {
-if (id >= locks.length) revert BadInput();
-entry = locks[id];
-}
+    function _get(uint256 id) internal view returns (Lock storage) {
+        if (id >= locks.length) revert BadInput();
+        return locks[id];
+    }
 }
