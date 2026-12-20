@@ -36,8 +36,8 @@ event Locked(uint256 indexed id, address indexed owner, uint256 amount, uint256 
 event Withdrawn(uint256 indexed id, address indexed owner, uint256 amount);
 event Extended(uint256 indexed id, uint256 unlockTime);
 
-constructo
-if (_token == address(0) || _feeRecipient == address(0)) revert BadInput();
+constructor (address _token, address _feeRecipient) {
+ if (_token == address(0) || _feeRecipient == address(0)) revert BadInput();
 token = IERC20(_token);
 feeRecipient = _feeRecipient;
 }
